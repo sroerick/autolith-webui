@@ -94,6 +94,7 @@ line two\" :CREATED-AT 0)"
          (rows (channel-rows text)))
     (assert (= 3 (length rows)))
     (assert (equal (session-row-id (first rows)) "N2wXHnH"))
+    (assert (equal (session-row-display-id (first rows)) "N2wXHnH"))
     (assert (equal (session-row-state (first rows)) "idle"))
     (assert (equal (session-row-conversation (first rows)) "Hi"))
     (assert (equal (session-row-started (first rows)) "1900-01-01T00:00Z"))

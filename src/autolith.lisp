@@ -51,7 +51,7 @@
 ;;; --- hosted channels ---
 
 (defstruct session-row
-  id state started conversation workspace activity attachment pid)
+  id display-id state started conversation workspace activity attachment pid)
 
 (defun status-form-p (form)
   "True for a channel snapshot from either the channel-era
@@ -113,14 +113,15 @@ conversation title containing a newline stays with its form. Chatter such as
         (t default)))
 
 (defun channel-row (form)
-  (let ((title (state-string form :conversation-title)))
+  (let* ((id (or (state-string form :session-id) ""))
+         (title (state-string form :conversation-title))
+         (display (or (state-string form :conversation-display-id) id)))
     (make-session-row
-     :id (or (state-string form :session-id) "")
+     :id id
+     :display-id display
      :state (keyword-label (state-field form :state) "unknown")
      :started (or (universal-time-label (state-field form :created-at)) "-")
-     :conversation (or title
-                       (state-string form :conversation-display-id)
-                       "")
+     :conversation (or title "")
      :workspace (or (state-string form :cwd) "")
      :activity (format nil "q:~D s:~D jobs:~D"
                        (or (state-field form :queued-input-count) 0)

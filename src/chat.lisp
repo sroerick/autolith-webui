@@ -163,20 +163,25 @@ container - and its scroll position - persists)."
               (loop for row in rows
                     for id = (session-row-id row)
                     collect (list :button
-                                  :class (if (equal id selected)
+                                  :class (if (equal (session-conversation-id id)
+                                                    (session-conversation-id (or selected "")))
                                              "chat-thread-btn active"
                                              "chat-thread-btn")
                                   :hx-get (format nil "/chat/thread?session=~A" id)
                                   :hx-target "#chat-main" :hx-swap "innerHTML"
                                   :hx-push-url (format nil "/panel/chat?session=~A" id)
-                                  (list :span :class "mono" id)
+                                  (list :span :class "mono"
+                                        (session-row-display-id row))
                                   (list :span
                                         :class (channel-state-class
                                                 (session-row-state row))
                                         (session-row-state row))
                                   (list :div :class "muted"
-                                        (excerpt (session-row-conversation row)
-                                                 44))))))))
+                                        (let ((conversation (session-row-conversation row)))
+                                          (excerpt (if (blank-p conversation)
+                                                       (session-row-workspace row)
+                                                       conversation)
+                                                   44)))))))))
 
 (defun chat-composer-html (session)
   (list :form :class "composer"

@@ -428,13 +428,16 @@
                      (cons :tbody
                            (loop for row in rows
                                  collect (list :tr
-                                               (list :td :class "mono" (session-row-id row))
+                                               (list :td :class "mono" (session-row-display-id row))
                                                (list :td (list :span
                                                                :class (channel-state-class
                                                                        (session-row-state row))
                                                                (session-row-state row)))
                                                (list :td :class "mono muted" (session-row-started row))
-                                               (list :td (excerpt (session-row-conversation row) 60))
+                                               (list :td (let ((conversation (session-row-conversation row)))
+                                                           (if (blank-p conversation)
+                                                               "—"
+                                                               (excerpt conversation 60))))
                                                (list :td :class "mono muted" (session-row-activity row))
                                                (list :td :class "muted" (excerpt (session-row-workspace row) 40))
                                                (list :td :class "actions"
