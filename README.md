@@ -8,6 +8,11 @@ frontend, `hx-encoding="multipart/form-data"` uploads, in-image Lisp REPL,
 and headless `autolith run-job` integration. No web frameworks: the HTTP
 server is hand-rolled on usocket + bordeaux-threads + flexi-streams.
 
+**Status: frozen.** This console takes fixes only, to keep existing
+deployments running. New features go to its successor, mirador, a separate
+web UI that reaches Autolith over the Agent Client Protocol instead of the
+CLI.
+
 ```
   AUTOLITH::CONSOLE
   [overview] [chat] [agent] [repl] [files] [state] [sessions]
