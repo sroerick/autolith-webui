@@ -31,9 +31,10 @@
           (multiple-value-bind (out err code)
               (run-capture arguments :timeout timeout)
             (declare (ignore code))
-            (let ((text (trim (if (blank-p out)
-                                  (format nil "(stderr) ~A" err)
-                                  out))))
+            (let ((text (cond ((not (blank-p out)) (trim out))
+                              ((not (blank-p err))
+                               (format nil "(stderr) ~A" (trim err)))
+                              (t ""))))
               (setf (gethash key *cli-cache*) (cons text (get-universal-time)))
               text))))))
 
@@ -43,38 +44,113 @@
 (defun autolith-models ()
   (cached-capture "models" 600 (list "models") :timeout 180))
 
-(defun localgroup-status-text ()
-  (cached-capture "localgroup" 8 (list "localgroup" "status") :timeout 180))
+(defun channel-status-text ()
+  "Live channel snapshots from `autolith status --sexp`, one form per line."
+  (cached-capture "status" 8 (list "status" "--sexp") :timeout 180))
 
-;;; --- detached sessions ---
+;;; --- hosted channels ---
 
-(defstruct session-row id state started conversation workspace)
+(defstruct session-row
+  id state started conversation workspace activity attachment pid)
 
-(defun parse-sessions (text)
-  "Extract session rows from `autolith localgroup status` box output."
-  (let ((rows '()))
-    (dolist (line (ppcre:split "\\r?\\n" text))
-      (when (find #\│ line)
-        (let ((cells (mapcar #'trim (ppcre:split "│" line))))
-          (when (and (> (length cells) 5)
-                     (ppcre:scan "^[0-9A-Za-z]{1,2}-[0-9A-Za-z]{6,}$" (second cells)))
-            (push (make-session-row
-                   :id (second cells)
-                   :state (third cells)
-                   :started (fourth cells)
-                   :conversation (fifth cells)
-                   :workspace (sixth cells))
-                  rows)))))
-    (nreverse rows)))
+(defun status-form-p (form)
+  "True for a channel snapshot from either the channel-era
+`:WORLD-TERMINAL-STATUS` or the older `:LOCALGROUP-STATUS` header."
+  (and (consp form)
+       (member (first form) '(:world-terminal-status :localgroup-status))
+       (getf (rest form) :session-id)))
 
-(defun localgroup-tell (session message)
-  (run-capture (list "localgroup" "tell" session message) :timeout 240))
+(defun read-status-form (chunk)
+  "Read one status chunk; ignore anything that is not a snapshot
+(such as the `(stderr) ...` note CACHED-CAPTURE emits)."
+  (handler-case
+      (let ((form (read-state-string (trim chunk))))
+        (and (status-form-p form) form))
+    (error () nil)))
 
-(defun localgroup-pause (session)
-  (run-capture (list "localgroup" "pause" session) :timeout 240))
+(defun status-chunks (text)
+  "Split status output into top-level chunks. A line starting with `(` begins
+a new form; other lines continue it, so a pretty-printed list or a
+conversation title containing a newline stays with its form. Chatter such as
+`(stderr) ...` becomes its own chunk and READ-STATUS-FORM discards it."
+  (let ((chunks '())
+        (current '()))
+    (flet ((finish ()
+             (when current
+               (push (format nil "~{~A~^~%~}" (nreverse current)) chunks)
+               (setf current '()))))
+      (dolist (line (ppcre:split "\\r?\\n" text))
+        (when (and (plusp (length line)) (char= (char line 0) #\())
+          (finish))
+        (when (or current (plusp (length line)))
+          (push line current)))
+      (finish))
+    (nreverse chunks)))
 
-(defun localgroup-kill (session)
-  (run-capture (list "localgroup" "kill" session) :timeout 240))
+(defun channel-statuses-from-text (text)
+  (loop for chunk in (status-chunks text)
+        for form = (read-status-form chunk)
+        when form collect form))
+
+(defun channel-statuses ()
+  (channel-statuses-from-text (channel-status-text)))
+
+(defun universal-time-label (time)
+  "Render TIME as the compact UTC label the CLI prints, or NIL."
+  (when (integerp time)
+    (handler-case
+        (multiple-value-bind (second minute hour date month year)
+            (decode-universal-time time 0)
+          (declare (ignore second))
+          (format nil "~4,'0D-~2,'0D-~2,'0DT~2,'0D:~2,'0DZ"
+                  year month date hour minute))
+      (error () nil))))
+
+(defun keyword-label (value &optional (default ""))
+  (cond ((keywordp value) (string-downcase (symbol-name value)))
+        ((stringp value) (string-downcase value))
+        ((symbolp value) (string-downcase (symbol-name value)))
+        (t default)))
+
+(defun channel-row (form)
+  (let ((title (state-string form :conversation-title)))
+    (make-session-row
+     :id (or (state-string form :session-id) "")
+     :state (keyword-label (state-field form :state) "unknown")
+     :started (or (universal-time-label (state-field form :created-at)) "-")
+     :conversation (or title
+                       (state-string form :conversation-display-id)
+                       "")
+     :workspace (or (state-string form :cwd) "")
+     :activity (format nil "q:~D s:~D jobs:~D"
+                       (or (state-field form :queued-input-count) 0)
+                       (or (state-field form :steering-input-count) 0)
+                       (or (state-field form :task-live-count) 0))
+     :attachment (keyword-label (state-field form :terminal-attachment) "")
+     :pid (state-field form :terminal-client-pid))))
+
+(defun channel-rows (&optional text)
+  (mapcar #'channel-row (channel-statuses-from-text (or text (channel-status-text)))))
+
+(defun channel-state-class (state)
+  "CSS badge classes for a channel state string."
+  (cond ((member state '("active" "working") :test #'string=)
+         "badge st-running")
+        ((string= state "failed") "badge st-failed")
+        ((member state '("paused" "cancelling" "detaching" "stopping")
+                 :test #'string=)
+         (format nil "badge st-~A" state))
+        ((string= state "idle") "badge st-idle")
+        (t "badge st-queued")))
+
+(defun channel-tell (session message)
+  (run-capture (list "tell" session message) :timeout 240))
+
+(defun channel-pause (session)
+  (run-capture (list "pause" session) :timeout 240))
+
+(defun channel-detach (session)
+  (run-capture (list "detach" session) :timeout 240))
 
 ;;; --- conversations ---
 

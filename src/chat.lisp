@@ -5,10 +5,12 @@
 ;;; --- conversation log access ---
 
 (defun valid-session-id-p (id)
-  "Detached session ids look like X-54EfaE. Everything chat reads from a
-session id goes through here first so it can never reach a pathname."
+  "Channel ids are short alphanumeric tokens; legacy ids carried one dash
+(X-54EfaE) and newer channel ids are dashless (N2wXHnH). Everything chat
+reads from an id goes through here first so it can never reach a pathname."
   (and (stringp id)
-       (ppcre:scan "^[0-9A-Za-z]{1,2}-[0-9A-Za-z]{2,}$" id)))
+       (<= 2 (length id) 48)
+       (ppcre:scan "^[0-9A-Za-z]+(-[0-9A-Za-z]+)*$" id)))
 
 (defun session-conversation-id (session)
   "Conversation directories drop the dash from the session id
@@ -151,13 +153,13 @@ container - and its scroll position - persists)."
         (thread-bubbles-html session pending error)))
 
 (defun chat-threads-html (&optional selected)
-  "The polling session sidebar."
-  (let ((rows (parse-sessions (localgroup-status-text))))
+  "The polling channel sidebar."
+  (let ((rows (channel-rows)))
     (list :aside :id "chat-threads"
           :hx-get (format nil "/chat/threads?session=~A" (or selected ""))
           :hx-trigger "every 8s" :hx-swap "outerHTML"
           (if (null rows)
-              (list :p :class "muted" "No detached sessions.")
+              (list :p :class "muted" "No hosted channels.")
               (loop for row in rows
                     for id = (session-row-id row)
                     collect (list :button
@@ -169,10 +171,8 @@ container - and its scroll position - persists)."
                                   :hx-push-url (format nil "/panel/chat?session=~A" id)
                                   (list :span :class "mono" id)
                                   (list :span
-                                        :class (if (string= (session-row-state row)
-                                                            "active")
-                                                   "badge st-running"
-                                                   "badge st-queued")
+                                        :class (channel-state-class
+                                                (session-row-state row))
                                         (session-row-state row))
                                   (list :div :class "muted"
                                         (excerpt (session-row-conversation row)
@@ -194,8 +194,9 @@ container - and its scroll position - persists)."
   (list
    (list :h2 "Chat")
    (list :p :class "muted"
-         "Talk to detached sessions (`localgroup tell`). The transcript reads
-the session's conversation log and polls every 3s; sends queue a message.")
+         "Talk to channels hosted by the Autolith world server (`autolith tell`).
+The transcript reads the channel's conversation log and polls every 3s;
+sends queue a message.")
    (list :div :class "chat-grid"
          (chat-threads-html selected)
          (list :div :id "chat-main"
@@ -203,4 +204,4 @@ the session's conversation log and polls every 3s; sends queue a message.")
                    (list (thread-html selected)
                          (chat-composer-html selected))
                    (list :p :class "muted"
-                         "Select a session from the sidebar."))))))
+                         "Select a channel from the sidebar."))))))

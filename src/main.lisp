@@ -85,13 +85,30 @@ line2 \"quoted\""
     (write-envelope path envelope)
     (assert (equal (first (read-state-forms path)) envelope))
     (ignore-errors (delete-file path)))
-  (let ((rows (parse-sessions "┌──────┐
-│SESSION │STATE │
-├────────┤
-│X-54EfaE│active│2026-10-15T00:15Z│Hi│/home/│
-└────────┘")))
-    (assert (= 1 (length rows)))
-    (assert (equal (session-row-id (first rows)) "X-54EfaE")))
+  (let* ((text (format nil "~A~%~A~%~A~%~A"
+                       "(:LOCALGROUP-STATUS :VERSION 1 :SESSION-ID \"N2wXHnH\" :STATE :IDLE :CWD #A((14) BASE-CHAR . \"/home/roerick/\") :CONVERSATION-DISPLAY-ID \"N2wXHnH\" :CONVERSATION-TITLE \"Hi\" :CREATED-AT 0 :QUEUED-INPUT-COUNT 0 :STEERING-INPUT-COUNT 0 :TASK-LIVE-COUNT 0 :TERMINAL-ATTACHMENT :DETACHED)"
+                       "(:WORLD-TERMINAL-STATUS :VERSION 2 :SESSION-ID \"X-54EfaE\" :STATE :ACTIVE :CONVERSATION-TITLE \"Legacy\" :CREATED-AT 0)"
+                       "(:WORLD-TERMINAL-STATUS :VERSION 2 :SESSION-ID \"M6Apvx5\" :STATE :WORKING :CONVERSATION-TITLE \"line one
+line two\" :CREATED-AT 0)"
+                       "(stderr) ! Autolith could not start: Unknown command \"localgroup\"."))
+         (rows (channel-rows text)))
+    (assert (= 3 (length rows)))
+    (assert (equal (session-row-id (first rows)) "N2wXHnH"))
+    (assert (equal (session-row-state (first rows)) "idle"))
+    (assert (equal (session-row-conversation (first rows)) "Hi"))
+    (assert (equal (session-row-started (first rows)) "1900-01-01T00:00Z"))
+    (assert (equal (session-row-workspace (first rows)) "/home/roerick/"))
+    (assert (equal (session-row-id (second rows)) "X-54EfaE"))
+    (assert (equal (session-row-state (second rows)) "active"))
+    (assert (equal (session-row-id (third rows)) "M6Apvx5"))
+    (assert (equal (session-row-state (third rows)) "working"))
+    (assert (equal (session-row-conversation (third rows)) "line one
+line two")))
+  (assert (valid-session-id-p "N2wXHnH"))
+  (assert (valid-session-id-p "X-54EfaE"))
+  (assert (not (valid-session-id-p "../etc/passwd")))
+  (assert (not (valid-session-id-p "a/b")))
+  (assert (not (valid-session-id-p "")))
   (assert (constant-time-equal "secret" "secret"))
   (assert (not (constant-time-equal "secret" "Secret")))
   (assert (not (constant-time-equal "secret" "secretX")))

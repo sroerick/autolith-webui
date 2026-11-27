@@ -15,18 +15,19 @@ server is hand-rolled on usocket + bordeaux-threads + flexi-streams.
 
 ## Features
 
-- **Overview** — autolith version, models, detached-session count, saved
+- **Overview** — autolith version, models, hosted-channel count, saved
   conversations, open agenda items, memories, papercuts, server log tail.
 - **Agent** — submit one contracted headless child-agent job
   (`autolith run-job`): task text, role, permissions mode, timeout,
   workspace, and an optional file attachment. Jobs run in background
   threads, poll every 3 s, and show status, result, usage tokens, and
   process output. Kill button for running jobs.
-- **Chat** — per-session chat with detached sessions: a sidebar built from
-  `autolith localgroup status`, a transcript rendered from the session's
-  conversation event log (user/agent bubbles, collapsible tool calls), 3 s
-  polling with scroll position and open-fold state preserved, and a
-  composer that queues messages via `autolith localgroup tell`.
+- **Chat** — per-channel chat with the channels hosted by Autolith's world
+  server: a sidebar built from `autolith status --sexp`, a transcript
+  rendered from the channel's conversation event log (user/agent bubbles,
+  collapsible tool calls), 3 s polling with scroll position and open-fold
+  state preserved, and a composer that queues messages via
+  `autolith tell`.
 - **REPL** — evaluates in the server's Lisp image, package `WEBUI-USER`
   (uses `COMMON-LISP` and `UIOP`). `*READ-EVAL*` disabled, 20 s timeout
   (SBCL), output captured, history kept, package reset button.
@@ -38,8 +39,9 @@ server is hand-rolled on usocket + bordeaux-threads + flexi-streams.
   reader (`*READ-EVAL*` disabled, symbols interned in `KEYWORD`, custom
   `#A` dispatch for Autolith's non-simple string print syntax).
   Refreshes every 20 s.
-- **Sessions** — `autolith localgroup status` table with pause/kill
-  actions and a message-queue (`tell`) form. Refreshes every 12 s.
+- **Channels** — `autolith status --sexp` table (channel, state, start,
+  conversation, queue activity, workspace) with pause and detach actions and
+  a message-queue (`tell`) form. Refreshes every 12 s.
 
 ## Quickstart
 
@@ -87,8 +89,8 @@ make smoke
 | GET | `/chat/threads` · `/chat/thread` · `/chat/messages` · POST `/chat/send` | Session chat: sidebar, transcript fragments, multipart send |
 | POST | `/repl` · `/repl/reset` | In-image evaluation |
 | POST | `/files/upload` · `/files/delete` · GET `/files/download` | Multipart files |
-| GET | `/state/body` · `/sessions/body` | Polled state and session tables |
-| POST | `/sessions/tell` · `/sessions/action` | localgroup control |
+| GET | `/state/body` · `/sessions/body` | Polled state and channel tables |
+| POST | `/sessions/tell` · `/sessions/action` | channel control (`tell`, `pause`, `detach`) |
 | GET | `/static/<file>` | Assets (disk first, embedded cache as fallback) |
 
 htmx patterns in use: `hx-get`/`hx-post`, `hx-trigger="every Ns"` polling,
@@ -132,6 +134,12 @@ handed to the job. Job roles come from Autolith's discovered task roles
   Protection is the default localhost bind plus the optional token.
 - `run-job` jobs run with the permissions mode you pick; `sandbox` keeps
   commands network-isolated and read-only-host.
+- Targets the channel-era Autolith CLI (`autolith status`, `tell`, `pause`,
+  `detach`); tested against 0.67.66. The older `localgroup` command is not
+  used.
+- Autolith no longer offers a per-channel kill. The Channels panel exposes
+  pause and detach; `autolith stop` stops the world server and every channel
+  it hosts.
 - The jobs table is in-memory: restarting the console clears it (input and
   result artifacts stay under the jobs directory).
 - SBCL is the tested implementation (executable dump, eval timeout, signal

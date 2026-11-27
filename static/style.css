@@ -192,7 +192,8 @@ form.row input { flex: 1 1 auto; }
 .st-succeeded, .st-done, .st-active, .st-ok { color: var(--ok); border-color: var(--ok); }
 .st-failed, .st-crashed, .st-killed, .st-error { color: var(--err); border-color: var(--err); }
 .st-running, .st-doing { color: var(--info); border-color: var(--info); }
-.st-queued, .st-timeout { color: var(--accent); border-color: var(--accent); }
+.st-queued, .st-timeout, .st-paused, .st-cancelling, .st-detaching, .st-stopping { color: var(--accent); border-color: var(--accent); }
+.st-idle { color: var(--muted); }
 .st-todo { color: var(--text); }
 
 details summary { cursor: pointer; color: var(--muted); }

@@ -91,13 +91,13 @@
                                      (state-field agenda :items))))
            (memories (memory-records))
            (papercuts (papercut-records))
-           (sessions (parse-sessions (localgroup-status-text))))
+           (channels (channel-rows)))
       (list
        (list :h2 "Overview")
        (list :div :class "grid"
              (stat-card "autolith" (short-id (autolith-version) 24))
              (stat-card "models" (princ-to-string (model-count)))
-             (stat-card "detached sessions" (princ-to-string (length sessions)))
+             (stat-card "channels" (princ-to-string (length channels)))
              (stat-card "conversations" (princ-to-string conversation-count))
              (stat-card "open agenda items" (princ-to-string (length open-items)))
              (stat-card "memories" (princ-to-string (length memories)))
@@ -411,29 +411,31 @@
          :hx-get "/state/body" :hx-trigger "every 20s"
          (state-body-html))))
 
-;;; --- detached sessions ---
+;;; --- hosted channels ---
 
 (defun sessions-body-html ()
-  (let* ((text (localgroup-status-text))
-         (rows (parse-sessions text)))
+  (let* ((text (channel-status-text))
+         (rows (channel-rows text)))
     (list
      (if (null rows)
-         (list :p :class "muted" "No detached sessions (or status unavailable).")
+         (list :p :class "muted"
+               "No channels hosted (the Autolith world server is not running, or it has no channels).")
          (cons :table
-               (list (list :thead (list :tr (list :th "session") (list :th "state")
+               (list (list :thead (list :tr (list :th "channel") (list :th "state")
                                             (list :th "started") (list :th "conversation")
-                                            (list :th "workspace") (list :th "actions")))
+                                            (list :th "activity") (list :th "workspace")
+                                            (list :th "actions")))
                      (cons :tbody
                            (loop for row in rows
                                  collect (list :tr
                                                (list :td :class "mono" (session-row-id row))
                                                (list :td (list :span
-                                                               :class (if (string= (session-row-state row) "active")
-                                                                          "badge st-running"
-                                                                          "badge st-queued")
+                                                               :class (channel-state-class
+                                                                       (session-row-state row))
                                                                (session-row-state row)))
                                                (list :td :class "mono muted" (session-row-started row))
                                                (list :td (excerpt (session-row-conversation row) 60))
+                                               (list :td :class "mono muted" (session-row-activity row))
                                                (list :td :class "muted" (excerpt (session-row-workspace row) 40))
                                                (list :td :class "actions"
                                                      (list :button
@@ -442,21 +444,22 @@
                                                                             (session-row-id row))
                                                            :hx-target "#sessions-body" :hx-swap "innerHTML"
                                                            "pause")
-                                                     (list :button :class "danger"
+                                                     (list :button
                                                            :hx-post "/sessions/action"
-                                                           :hx-vals (format nil "{\"session\":\"~A\",\"action\":\"kill\"}"
+                                                           :hx-vals (format nil "{\"session\":\"~A\",\"action\":\"detach\"}"
                                                                             (session-row-id row))
-                                                           :hx-confirm (format nil "Kill detached session ~A?" (session-row-id row))
+                                                           :hx-confirm (format nil "Detach channel ~A from its terminal?"
+                                                                               (session-row-id row))
                                                            :hx-target "#sessions-body" :hx-swap "innerHTML"
-                                                           "kill"))))))))
+                                                           "detach"))))))))
      (list :details (list :summary "raw status output")
-           (list :pre text)))))
+           (list :pre (if (blank-p text) "(no output)" text))))))
 
 (defun panel-sessions-html ()
   (list
-   (list :h2 "Detached sessions")
+   (list :h2 "Channels")
    (list :p :class "muted"
-         "Inspect and control detached Autolith sessions (`autolith localgroup`). Refreshes every 12s.")
+         "Inspect and control channels hosted by the Autolith world server (`autolith status`, `tell`, `pause`). Refreshes every 12s.")
    (list :div :id "sessions-body"
          :hx-get "/sessions/body" :hx-trigger "every 12s"
          (sessions-body-html))
@@ -464,9 +467,9 @@
            :method "post" :action "/sessions/tell"
            :hx-post "/sessions/tell" :hx-target "#sessions-note" :hx-swap "innerHTML"
          (list :div :class "row"
-               (list :label "Session"
+               (list :label "Channel"
                      (list :input :name "session" :required "required"
-                           :placeholder "e.g. X-54EfaE"))
+                           :placeholder "e.g. N2wXHnH"))
                (list :label "Message"
                      (list :input :name "message" :required "required"
                            :placeholder "one message to queue")))
@@ -531,7 +534,7 @@ document.body.addEventListener('htmx:afterRequest', function (evt) {
 (defun nav-tabs (active)
   (loop for (key label) in
           '((:overview "overview") (:chat "chat") (:agent "agent") (:repl "repl")
-            (:files "files") (:state "state") (:sessions "sessions"))
+            (:files "files") (:state "state") (:sessions "channels"))
         collect (list :button
                       :class (if (eq key active) "tab active" "tab")
                       :hx-get (format nil "/panel/~(~A~)" key)
@@ -675,7 +678,7 @@ document.body.addEventListener('htmx:afterRequest', function (evt) {
           (html-response (render (list :span :class "note"
                                        "Session id and message are required.")))
           (multiple-value-bind (out err code)
-              (localgroup-tell (trim session) (trim message))
+              (channel-tell (trim session) (trim message))
             (declare (ignore out))
             (html-response (render
                             (list :span :class (if (eql code 0) "note" "error")
@@ -687,8 +690,8 @@ document.body.addEventListener('htmx:afterRequest', function (evt) {
     (let* ((session (param request "session"))
            (action (param request "action")))
       (when (and session action (not (blank-p session)))
-        (cond ((string= action "pause") (localgroup-pause (trim session)))
-              ((string= action "kill") (localgroup-kill (trim session)))))
+        (cond ((string= action "pause") (channel-pause (trim session)))
+              ((string= action "detach") (channel-detach (trim session)))))
       (html-response (render (sessions-body-html)))))
 
   (defroute :get "^/static/([A-Za-z0-9._-]+)$" (request name)
@@ -726,7 +729,7 @@ document.body.addEventListener('htmx:afterRequest', function (evt) {
                  (html-response (render (thread-bubbles-html session))))
               (t
                (multiple-value-bind (out err code)
-                   (localgroup-tell session message)
+                   (channel-tell session message)
                  (declare (ignore out))
                  (html-response
                     (render (thread-bubbles-html session message
