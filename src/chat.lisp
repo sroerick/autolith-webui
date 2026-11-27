@@ -124,24 +124,41 @@ a single provider item can never splice into the top-level result."
              (list :pre :class "msg-detail" (getf item :detail))))))
 
 (defun thread-bubbles-html (session &optional pending error)
-  "Just the transcript content: bubbles, an optional just-sent user
-bubble, and an optional error note. Swapped INTO the persistent
-#chat-thread container, so its scroll position survives polling."
+  "Just the transcript content: bubbles and, when the log has not caught up
+yet, an optimistic bubble for the message just sent. The error note lives
+outside the polled container (see CHAT-OOB-NOTE) so refresh cannot erase it."
   (let* ((items (chat-items session))
          (last-user (and items
                          (eq (getf (car (last items)) :kind) :user)
                          (getf (car (last items)) :text)))
-         (items (if (and pending (not (equal last-user pending)))
+         (echoed-p (and pending
+                        (some (lambda (item)
+                                (and (eq (getf item :kind) :user)
+                                     (search pending (or (getf item :text) ""))))
+                              items)))
+         (items (if (and pending (not error) (not echoed-p)
+                         (not (equal last-user pending)))
                     (append items
                             (list (list :kind :user :time nil :text pending)))
                     items)))
     (list
-     (when error (list :div :class "msg error" error))
      (mapcar #'chat-bubble items)
      (unless items
        (list :p :class "muted"
              "No transcript events yet (or the conversation log is
 unavailable). Messages you send still queue.")))))
+
+(defun chat-oob-note (text &optional (class "note"))
+  "An out-of-band replacement for #chat-note, so send failures survive the
+3 s transcript poll instead of vanishing with it."
+  (list :div :id "chat-note" :class class :hx-swap-oob "true" text))
+
+(defun tell-failure-text (session err)
+  (let ((message (or (trim err) "unknown error")))
+    (if (search "No channel matches" message)
+        (format nil "Autolith cannot find ~A in its durable world. A brand-new channel only becomes durable after its first message, so open it once in a terminal and retry.~%~%~A"
+                (or session "that channel") message)
+        (format nil "tell failed: ~A" message))))
 
 (defun thread-html (session &optional pending error)
   "The #chat-thread scroll container carrying the polling attributes,
@@ -183,17 +200,34 @@ container - and its scroll position - persists)."
                                                        conversation)
                                                    44)))))))))
 
-(defun chat-composer-html (session)
-  (list :form :class "composer"
-        :method "post" :action "/chat/send"
-        :enctype "multipart/form-data"
-        :hx-post "/chat/send" :hx-encoding "multipart/form-data"
-          :hx-target "#chat-thread" :hx-swap "innerHTML"
-        (list :input :type "hidden" :name "session" :value session)
-        (list :textarea :name "message" :required "required"
-              :placeholder "message the session...")
-        (list :button :type "submit" "send"
-              (list :span :class "htmx-indicator spinner"))))
+(defun channel-row-for (session)
+  "The live status row for SESSION, or NIL when it is not hosted."
+  (let ((key (session-conversation-id (or session ""))))
+    (find key (channel-rows)
+          :key (lambda (row) (session-conversation-id (session-row-id row)))
+          :test #'equal)))
+
+(defun chat-composer-html (session &optional row)
+  (let ((row (or row (channel-row-for session))))
+    (if (and row (zerop (session-row-message-count row)))
+        (list :div :class "card stack"
+              (list :p :class "muted"
+                    "This channel has no messages yet. Autolith only makes a new
+channel durable after its first message, so `autolith tell` cannot find it
+until then. Open it once in a terminal, send the first message, and come
+back:")
+              (list :pre (format nil "autolith open ~A"
+                                 (session-row-display-id row))))
+        (list :form :class "composer"
+              :method "post" :action "/chat/send"
+              :enctype "multipart/form-data"
+              :hx-post "/chat/send" :hx-encoding "multipart/form-data"
+              :hx-target "#chat-thread" :hx-swap "innerHTML"
+              (list :input :type "hidden" :name "session" :value session)
+              (list :textarea :name "message" :required "required"
+                    :placeholder "message the session...")
+              (list :button :type "submit" "send"
+                    (list :span :class "htmx-indicator spinner"))))))
 
 (defun panel-chat-html (&optional selected)
   (list
@@ -207,6 +241,7 @@ sends queue a message.")
          (list :div :id "chat-main"
                (if (and selected (valid-session-id-p selected))
                    (list (thread-html selected)
+                         (list :div :id "chat-note" :class "note")
                          (chat-composer-html selected))
                    (list :p :class "muted"
                          "Select a channel from the sidebar."))))))

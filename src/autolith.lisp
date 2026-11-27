@@ -51,7 +51,8 @@
 ;;; --- hosted channels ---
 
 (defstruct session-row
-  id display-id state started conversation workspace activity attachment pid)
+  id display-id state started conversation workspace activity attachment pid
+  message-count)
 
 (defun status-form-p (form)
   "True for a channel snapshot from either the channel-era
@@ -128,7 +129,8 @@ conversation title containing a newline stays with its form. Chatter such as
                        (or (state-field form :steering-input-count) 0)
                        (or (state-field form :task-live-count) 0))
      :attachment (keyword-label (state-field form :terminal-attachment) "")
-     :pid (state-field form :terminal-client-pid))))
+     :pid (state-field form :terminal-client-pid)
+     :message-count (or (state-field form :message-count) 0))))
 
 (defun channel-rows (&optional text)
   (mapcar #'channel-row (channel-statuses-from-text (or text (channel-status-text)))))

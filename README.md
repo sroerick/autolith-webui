@@ -140,6 +140,11 @@ handed to the job. Job roles come from Autolith's discovered task roles
 - Autolith no longer offers a per-channel kill. The Channels panel exposes
   pause and detach; `autolith stop` stops the world server and every channel
   it hosts.
+- A brand-new `autolith new -d` channel is not durable until its first
+  message, and `autolith tell` only finds durable channels. Open it once in
+  a terminal and send the first message; the Chat panel then takes over.
+  The console shows that instruction instead of a composer while the
+  channel has no messages.
 - The jobs table is in-memory: restarting the console clears it (input and
   result artifacts stay under the jobs directory).
 - SBCL is the tested implementation (executable dump, eval timeout, signal

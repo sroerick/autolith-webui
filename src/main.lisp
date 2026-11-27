@@ -110,6 +110,18 @@ line two")))
   (assert (not (valid-session-id-p "../etc/passwd")))
   (assert (not (valid-session-id-p "a/b")))
   (assert (not (valid-session-id-p "")))
+  (let ((empty (make-session-row :id "abcd123" :display-id "a-bcd123"
+                                 :message-count 0))
+        (ready (make-session-row :id "abcd123" :display-id "a-bcd123"
+                                 :message-count 1)))
+    (assert (search "autolith open a-bcd123"
+                    (render (chat-composer-html "abcd123" empty))))
+    (assert (search "/chat/send"
+                    (render (chat-composer-html "abcd123" ready))))
+    (assert (not (search "hello"
+                         (render (thread-bubbles-html "zzzzzz" "hello" t)))))
+    (assert (search "hello"
+                    (render (thread-bubbles-html "zzzzzz" "hello" nil)))))
   (assert (constant-time-equal "secret" "secret"))
   (assert (not (constant-time-equal "secret" "Secret")))
   (assert (not (constant-time-equal "secret" "secretX")))

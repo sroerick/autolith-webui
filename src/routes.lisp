@@ -712,6 +712,7 @@ document.body.addEventListener('htmx:afterRequest', function (evt) {
       (let ((session (param request "session")))
         (if (valid-session-id-p session)
             (html-response (render (list (thread-html session)
+                                         (list :div :id "chat-note" :class "note")
                                          (chat-composer-html session))))
             (html-response (render (list :p :class "muted"
                                          "Unknown session."))))))
@@ -734,11 +735,13 @@ document.body.addEventListener('htmx:afterRequest', function (evt) {
                (multiple-value-bind (out err code)
                    (channel-tell session message)
                  (declare (ignore out))
-                 (html-response
-                    (render (thread-bubbles-html session message
-                                       (unless (eql code 0)
-                                         (format nil "tell failed: ~A"
-                                                 (or (trim err)
-                                                     "unknown error")))))))))))
+                 (if (eql code 0)
+                     (html-response
+                      (render (cons (chat-oob-note "")
+                                    (thread-bubbles-html session message))))
+                     (html-response
+                      (render (cons (chat-oob-note
+                                     (tell-failure-text session err) "error")
+                                    (thread-bubbles-html session))))))))))
 
     (values))
